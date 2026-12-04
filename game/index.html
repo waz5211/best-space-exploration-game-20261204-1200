@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starfall Survey — chart the Veil Sector</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070f;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #e8ecff; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .panel { background: rgba(5, 8, 18, 0.78); border: 1px solid rgba(140, 170, 220, 0.35);
+    border-radius: 10px; backdrop-filter: blur(2px); }
+  #hud { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 14px;
+    align-items: center; padding: 8px 14px; font-size: 14px; pointer-events: none; z-index: 5; }
+  #hud .brand { font-weight: 700; letter-spacing: 2px; color: #ffd166; white-space: nowrap; }
+  .meter { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .meter .bar { width: 90px; height: 10px; border-radius: 5px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  .meter .bar i { display: block; height: 100%; border-radius: 5px; }
+  #fuelBar i { background: #ffd166; }
+  #hullBar i { background: #4da34d; }
+  #hullBar i.low { background: #e2593a; }
+  .stat b { color: #ffd166; }
+  .stat .dim { color: rgba(232,236,255,0.6); font-size: 12px; }
+  #hud .spacer { flex: 1; }
+  #log { position: fixed; top: 64px; right: 12px; width: 330px; max-height: 46vh; overflow: hidden;
+    padding: 10px 12px; font-size: 12.5px; line-height: 1.5; z-index: 5; pointer-events: none; }
+  #log h2 { margin: 0 0 6px; font-size: 11px; letter-spacing: 2px; color: #9fd8ff; }
+  #log ul { margin: 0; padding: 0; list-style: none; }
+  #log li { margin-bottom: 5px; color: rgba(232,236,255,0.88); }
+  #log li:first-child { color: #ffd166; }
+  #log li .t { color: rgba(232,236,255,0.45); margin-right: 6px; }
+  #controls { position: fixed; left: 12px; bottom: 12px; right: 226px; display: flex; gap: 8px;
+    align-items: center; padding: 8px 12px; font-size: 13px; z-index: 5; }
+  #controls .keys { color: rgba(232,236,255,0.75); }
+  #controls .keys b { color: #e8ecff; }
+  #controls button { pointer-events: auto; cursor: pointer; background: rgba(47,127,201,0.25);
+    color: #e8ecff; border: 1px solid rgba(140,170,220,0.5); border-radius: 8px;
+    padding: 6px 12px; font: 600 13px system-ui, sans-serif; }
+  #controls button:hover { background: rgba(47,127,201,0.5); }
+  #controls button:disabled { opacity: 0.4; cursor: default; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(3, 5, 12, 0.55); z-index: 10; }
+  .overlay .card { max-width: 620px; width: calc(100% - 48px); padding: 32px 36px; text-align: center;
+    background: rgba(5, 8, 18, 0.88); border: 1px solid rgba(140,170,220,0.4); border-radius: 16px; }
+  .overlay h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 6px; color: #ffd166; }
+  .overlay h2 { margin: 0 0 12px; font-size: 26px; letter-spacing: 2px; }
+  .overlay .sub { margin: 0 0 18px; color: #9fd8ff; letter-spacing: 3px; font-size: 13px; }
+  .overlay p { line-height: 1.6; color: rgba(232,236,255,0.9); margin: 0 0 12px; }
+  .overlay .big { font-size: 18px; color: #ffd166; }
+  .overlay .cta { margin-top: 16px; font-size: 15px; color: #8fe08f; }
+  .overlay table { margin: 12px auto; border-collapse: collapse; font-size: 14px; }
+  .overlay td { padding: 3px 12px; text-align: left; }
+  .overlay td:first-child { color: rgba(232,236,255,0.6); text-align: right; }
+  .overlay td:last-child { color: #ffd166; font-weight: 600; }
+  .overlay .keys { font-size: 13px; color: rgba(232,236,255,0.75); line-height: 1.9; }
+  .overlay .keys b { color: #e8ecff; background: rgba(255,255,255,0.1); border-radius: 4px; padding: 1px 7px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Starfall Survey: fly the survey ship Kestrel, chart eight worlds of the Veil Sector, and bring the charts home"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud" class="panel">
+  <span class="brand">STARFALL SURVEY</span>
+  <span class="meter">FUEL <span class="bar" id="fuelBar"><i style="width:100%"></i></span><b id="fuelNum">100</b></span>
+  <span class="meter">HULL <span class="bar" id="hullBar"><i style="width:100%"></i></span><b id="hullNum">100</b></span>
+  <span class="stat">◈ <b id="credits">0</b> <span class="dim">credits</span></span>
+  <span class="stat">⬡ <b id="ore">0</b> <span class="dim">ore</span></span>
+  <span class="stat">✦ <b id="surveyed">0/8</b> <span class="dim">charted</span></span>
+  <span class="spacer"></span>
+  <span class="stat">⏱ <b id="clock">15:00</b></span>
+</div>
+
+<div id="log" class="panel">
+  <h2>SHIP'S LOG</h2>
+  <ul id="logList"></ul>
+</div>
+
+<div id="controls" class="panel">
+  <button id="scanBtn" type="button">◉ Scan (E)</button>
+  <button id="landBtn" type="button">▼ Land / Dock (F)</button>
+  <button id="pauseBtn" type="button">⏸ Pause (P)</button>
+  <button id="soundBtn" type="button">♪ Sound (M)</button>
+  <button id="helpBtn" type="button">? Help (H)</button>
+  <span class="keys"><b>W / ↑</b> thrust &nbsp; <b>A D / ← →</b> steer &nbsp; <b>S / ↓</b> brake &nbsp; <b>Space</b> mine &nbsp; <b>Click</b> set course</span>
+</div>
+
+<div id="titleScreen" class="overlay">
+  <div class="card">
+    <h1>STARFALL SURVEY</h1>
+    <p class="sub">CHART THE VEIL SECTOR · ONE SHIP · EIGHT WORLDS</p>
+    <p>You are the survey pilot of the <b>Kestrel</b>. Eight uncharted worlds wait in the
+    Veil Sector — fly out, land on each one, and bring the charts home to Meridian Station
+    before the mission clock runs out.</p>
+    <p>Fuel is the decision: thrust burns it, and only Meridian Station and the two depot
+    worlds refuel you. Mine asteroids for ore, solve the glowing anomalies, and steer clear
+    of solar storms.</p>
+    <p class="keys"><b>W / ↑</b> thrust &nbsp; <b>A D</b> steer &nbsp; <b>S</b> brake &nbsp; <b>E</b> scan &nbsp;
+    <b>F</b> land / dock &nbsp; <b>Space</b> mine &nbsp; <b>Click</b> set course &nbsp; <b>P</b> pause</p>
+    <p class="cta">— CLICK OR PRESS ENTER TO LAUNCH —</p>
+  </div>
+</div>
+
+<div id="pauseScreen" class="overlay hidden">
+  <div class="card">
+    <h2>PAUSED</h2>
+    <p>The Kestrel holds position. The sector waits.</p>
+    <p class="cta">— PRESS P OR CLICK TO RESUME —</p>
+  </div>
+</div>
+
+<div id="helpScreen" class="overlay hidden">
+  <div class="card">
+    <h2>FIELD MANUAL</h2>
+    <p class="keys" style="text-align:left; display:inline-block">
+      <b>W / ↑</b> — burn the engine (uses fuel)<br>
+      <b>A / D</b> or <b>← / →</b> — steer the ship<br>
+      <b>S / ↓</b> — brake<br>
+      <b>E</b> — scan ping: reveals worlds, anomalies and canisters nearby (uses fuel)<br>
+      <b>F</b> — land on a world or dock at the station (come in slow, or press F to force it)<br>
+      <b>Space</b> — mine an asteroid when close (hold)<br>
+      <b>Click</b> — set a course; the ship steers itself there<br>
+      <b>P</b> — pause &nbsp; <b>M</b> — sound on/off
+    </p>
+    <p>Land on all <b>8 worlds</b> to chart them, then dock at <b>Meridian Station</b> to
+    finish the mission. Ore sells itself when you dock. Depot worlds (<b>Dustfall</b>,
+    <b>Cinder Hollow</b>) refuel you. Storms eat hull. Running dry or losing the hull
+    ends the mission.</p>
+    <p class="cta">— PRESS H OR CLICK TO CLOSE —</p>
+  </div>
+</div>
+
+<div id="endScreen" class="overlay hidden">
+  <div class="card">
+    <h2 id="endTitle">MISSION COMPLETE</h2>
+    <p id="endReason"></p>
+    <table id="endTable"></table>
+    <p class="big" id="endScore"></p>
+    <p class="cta">— PRESS R OR CLICK TO FLY AGAIN —</p>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
